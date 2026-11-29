@@ -13,6 +13,7 @@
   let active = false, channel = 'jaw', pulse = 1500, original = null;
   let received = false, captures = null, pendingTimer = null, nextPulse = null, lastPacket = '';
   let disconnecting = false;
+  let idleSettings = { enabled: true, jaw_amount: 0.04, brow_amount: 0.11, speed: 1.0 };
   const pulseFrom = (cfg, v) => Math.round(cfg.min_us + (cfg.invert ? 1 - v : v) * (cfg.max_us - cfg.min_us));
   const displayPulse = n => Number.isFinite(n) ? Math.round(n) + ' µs' : '—';
   function tell(message, error = false) {
@@ -47,6 +48,12 @@
       if (c.edited) config[id].gain = 1.0;
     }
     config.audio_enabled = $('audioEnabled').checked;
+    config.idle_motion = {
+      enabled: !!idleSettings.enabled,
+      jaw_amount: clamp(idleSettings.jaw_amount, 0, 0.15),
+      brow_amount: clamp(idleSettings.brow_amount, 0, 0.30),
+      speed: clamp(idleSettings.speed, 0.25, 2.0)
+    };
     return config;
   }
   function updatePreview() {
@@ -80,6 +87,15 @@
       el.disabled = !ready;
     }
     $('audioEnabled').disabled = !original;
+    $('idleEnabled').disabled = !original;
+    for (const id of ['idleJaw','idleBrow','idleSpeed']) $(id).disabled = !original;
+    $('idleEnabled').checked = idleSettings.enabled;
+    $('idleJaw').value = String(Math.round(idleSettings.jaw_amount * 100));
+    $('idleBrow').value = String(Math.round(idleSettings.brow_amount * 100));
+    $('idleSpeed').value = String(Math.round(idleSettings.speed * 100));
+    $('idleJawLabel').textContent = Math.round(idleSettings.jaw_amount * 100) + '%';
+    $('idleBrowLabel').textContent = Math.round(idleSettings.brow_amount * 100) + '%';
+    $('idleSpeedLabel').textContent = idleSettings.speed.toFixed(2) + '×';
     $('downloadBtn').disabled = !original;
     $('saveFeatherBtn').disabled = !original || !window.showDirectoryPicker;
     $('disconnectBtn').disabled = !port || disconnecting;
@@ -105,6 +121,12 @@
       original = packet.config;
       captures = { jaw: ensureCapture(original.jaw), brow: ensureCapture(original.brow) };
       $('audioEnabled').checked = original.audio_enabled !== false;
+      idleSettings = {
+        enabled: original.idle_motion?.enabled !== false,
+        jaw_amount: clamp(original.idle_motion?.jaw_amount ?? 0.04, 0, 0.15),
+        brow_amount: clamp(original.idle_motion?.brow_amount ?? 0.11, 0, 0.30),
+        speed: clamp(original.idle_motion?.speed ?? 1.0, 0.25, 2.0)
+      };
       pulse = captures[channel].rest;
       status('Feather connected', 'USB data connection established. Starting live calibration.', true);
       render();
@@ -297,6 +319,19 @@
   $('saveFeatherBtn').addEventListener('click', saveToFeather);
   $('downloadBtn').addEventListener('click', downloadConfig);
   $('audioEnabled').addEventListener('change', () => tell('Audio setting changed. Save calibration to apply it.'));
+  $('idleEnabled').addEventListener('change', e => {
+    idleSettings.enabled = e.target.checked;
+    render();
+    tell('Idle motion ' + (idleSettings.enabled ? 'enabled' : 'disabled') + '. Save to apply.');
+  });
+  for (const [id, key] of [['idleJaw', 'jaw_amount'], ['idleBrow', 'brow_amount'], ['idleSpeed', 'speed']]) {
+    $(id).addEventListener('input', e => {
+      idleSettings[key] = Number(e.target.value) / 100;
+      render();
+      tell('Idle motion settings updated. Save to apply them on the Feather.');
+    });
+  }
+
   if (!('serial' in navigator)) status('Chrome / Edge required', 'Web Serial is not supported in this browser. Use desktop Chrome or Edge.', false);
   if (!window.showDirectoryPicker) tell('Direct save is unavailable in this browser. You can download config.json instead.');
   render();

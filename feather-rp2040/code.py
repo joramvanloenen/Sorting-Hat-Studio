@@ -24,7 +24,8 @@ DEFAULT_CONFIG = {
     "audio_offset_ms": 0,
     "start_on_boot": False,
     "test_tone_on_boot": False,
-    "audio_enabled": True
+    "audio_enabled": True,
+    "idle_motion": {"enabled": True, "jaw_amount": 0.04, "brow_amount": 0.11, "speed": 1.0}
 }
 
 def clamp(x, lo=0.0, hi=1.0):
@@ -98,6 +99,51 @@ class Servo:
         self.set(self.rest)
     def deinit(self):
         self.pwm.deinit()
+
+def idle_value(rest, amount, t, channel="jaw", speed=1.0):
+    """Slow independent servo movement inside calibrated travel limits."""
+    rest = clamp(rest)
+    amount = clamp(amount, 0.0, 0.3)
+    speed = clamp(speed, 0.1, 3.0)
+    if amount <= 0.0:
+        return rest
+    t *= speed
+    if channel == "brow":
+        wave = 0.59 * math.sin(t * 0.79 + 0.8) + 0.41 * math.sin(t * 0.29 + 2.1)
+    else:
+        wave = 0.68 * math.sin(t * 0.51 + 1.5) + 0.32 * math.sin(t * 0.19 + 3.0)
+    # When rest is at an endpoint, move inward only.
+    if rest <= amount:
+        return clamp(rest + amount * 0.5 * (1.0 + wave))
+    if rest >= 1.0 - amount:
+        return clamp(rest - amount * 0.5 * (1.0 + wave))
+    return clamp(rest + amount * wave)
+
+
+class IdleMotion:
+    """25 Hz idle update; paused during recordings and USB calibration."""
+    def __init__(self, cfg, jaw, brow):
+        settings = cfg.get("idle_motion") or {}
+        self.enabled = bool(settings.get("enabled", True))
+        self.jaw_amount = clamp(settings.get("jaw_amount", 0.04), 0.0, 0.3)
+        self.brow_amount = clamp(settings.get("brow_amount", 0.11), 0.0, 0.3)
+        self.speed = clamp(settings.get("speed", 1.0), 0.1, 3.0)
+        self.jaw = jaw
+        self.brow = brow
+        self.last_frame = -1.0
+
+    def update(self, now):
+        if not self.enabled:
+            return
+        if self.last_frame >= 0.0 and now - self.last_frame < 0.04:
+            return
+        self.last_frame = now
+        self.jaw.set(idle_value(self.jaw.rest, self.jaw_amount, now, "jaw", self.speed))
+        self.brow.set(idle_value(self.brow.rest, self.brow_amount, now, "brow", self.speed))
+
+    def pause(self):
+        self.last_frame = -1.0
+
 
 class CalibrationPort:
     """Optional second USB serial connection for the browser live calibrator.
@@ -335,12 +381,13 @@ def play_diagnostic_tone(audio):
 def main():
     config = load_json(CONFIG_PATH, DEFAULT_CONFIG)
     project = load_json(PROJECT_PATH, {"version": 1, "clips": []})
-    jaw = brow = button = audio = calibration = None
+    jaw = brow = button = audio = calibration = idle = None
     try:
         jaw = Servo(config["jaw"])
         brow = Servo(config["brow"])
         button = TriggerButton(config.get("button_pin", "D9"))
         calibration = CalibrationPort(config, jaw, brow)
+        idle = IdleMotion(config, jaw, brow)
         if config.get("audio_enabled", True):
             try:
                 audio = audiobusio.I2SOut(bit_clock=board.A0, word_select=board.A1, data=board.A2)
@@ -360,13 +407,17 @@ def main():
         advance = bool(config.get("start_on_boot", False))
         while True:
             if calibration.poll():
-                # Calibrator owns the servos; ignore the trigger until END.
+                # USB calibration owns the servos; never apply idle motion here.
                 advance = False
+                idle.pause()
                 time.sleep(0.012)
                 continue
             if not advance:
                 advance = button.pressed()
+            if not advance:
+                idle.update(time.monotonic())
             if advance:
+                idle.pause()
                 clip = sequence.next_clip()
                 if clip is None:
                     print("No audio performances available. Export from Sorting Hat Studio.")

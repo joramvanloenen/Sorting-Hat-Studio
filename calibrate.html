@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141518">
   <title>Live Feather Calibration · Sorting Hat Studio</title>
-  <link rel="stylesheet" href="./calibrate.css?v=1">
-  <script src="./calibrate.js?v=1" defer></script>
+  <link rel="stylesheet" href="./calibrate.css?v=idle-20261129">
+  <script src="./calibrate.js?v=idle-20261129" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -61,6 +61,14 @@
         <h2>Make it stick.</h2>
         <p>These settings control the actual servo angles. Your existing recordings and keyframes won't change.</p>
         <label class="audio-toggle"><input id="audioEnabled" type="checkbox" checked disabled><span><strong>Enable audio</strong><small>Switch off for silent servo testing</small></span></label>
+        <div class="idle-motion-settings">
+          <div class="panel-heading"><span class="eyebrow">IDLE PERSONALITY</span><span class="muted">Between performances</span></div>
+          <label class="audio-toggle"><input id="idleEnabled" type="checkbox" checked disabled><span><strong>Continuous idle motion</strong><small>Stops during playback and live servo calibration</small></span></label>
+          <label class="idle-range"><span>Jaw motion <b id="idleJawLabel">4%</b></span><input id="idleJaw" type="range" min="0" max="15" step="1" value="4" disabled></label>
+          <label class="idle-range"><span>Brow motion <b id="idleBrowLabel">11%</b></span><input id="idleBrow" type="range" min="0" max="30" step="1" value="11" disabled></label>
+          <label class="idle-range"><span>Motion speed <b id="idleSpeedLabel">1.00×</b></span><input id="idleSpeed" type="range" min="25" max="200" step="5" value="100" disabled></label>
+          <p class="tiny">Slow, independent motion with more expressive brows. Save the settings to the Feather to activate them.</p>
+        </div>
         <button id="saveFeatherBtn" class="button primary full" disabled>Save to Feather (CIRCUITPY)</button>
         <button id="downloadBtn" class="button secondary full" disabled>↓ Download config.json</button>
         <p class="tiny">“Save to Feather” asks you to choose the <b>CIRCUITPY</b> drive. If your browser doesn't support writing to the drive, download <code>config.json</code> and copy it to CIRCUITPY manually. Saving restarts the controller.</p>

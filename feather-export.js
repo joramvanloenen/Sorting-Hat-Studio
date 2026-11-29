@@ -124,6 +124,9 @@
     }
    }
    if (typeof captured?.audio_enabled === 'boolean') cfg.audio_enabled = captured.audio_enabled;
+   if (captured?.idle_motion && typeof captured.idle_motion === 'object') {
+    cfg.idle_motion = {...cfg.idle_motion,...captured.idle_motion};
+   }
    const files = [
     ['code.py', enc.encode(firmware)],
     ['boot.py', enc.encode(bootScript)],

@@ -15,6 +15,7 @@ TREE = ast.parse(SOURCE.read_text(encoding="utf-8"), filename=str(SOURCE))
 WANTED = {
     "clamp", "ease", "sample_track", "ClipSequencer",
     "Servo", "TriggerButton", "play_clip", "CalibrationPort",
+    "idle_value", "IdleMotion",
 }
 
 
@@ -64,6 +65,7 @@ ENV = {
     ),
     "gc": types.SimpleNamespace(collect=lambda: None),
     "json": __import__("json"),
+    "math": __import__("math"),
     "usb_cdc": types.SimpleNamespace(data=None),
 }
 extract = ast.Module(
@@ -204,6 +206,44 @@ class MotionTests(unittest.TestCase):
                 "tracks": {"jaw": [{"t": 0, "v": 0.5}], "brow": []}}
         self.assertTrue(ENV["play_clip"](clip, jaw, brow,
                         types.SimpleNamespace(pressed=lambda: False), None, cfg))
+
+    def test_idle_eyebrows_move_more_than_jaw_and_remain_bounded(self):
+        idle_value = ENV["idle_value"]
+        jaw_travel = []
+        brow_travel = []
+        for step in range(1200):
+            t = step * 0.05
+            jaw_travel.append(idle_value(0.0, 0.04, t, "jaw"))
+            brow_travel.append(idle_value(0.5, 0.11, t, "brow"))
+        self.assertTrue(all(0 <= v <= 0.04 for v in jaw_travel))
+        self.assertTrue(all(0.39 <= v <= 0.61 for v in brow_travel))
+        self.assertGreater(max(brow_travel) - min(brow_travel),
+                           4 * (max(jaw_travel) - min(jaw_travel)))
+        self.assertTrue(all(0.90 <= idle_value(1.0, 0.1, t, "brow") <= 1.0
+                            for t in (0, 1, 5, 11, 28)))
+        self.assertEqual(idle_value(0.4, 0.0, 5.0), 0.4)
+
+    def test_idle_motion_pauses_and_can_be_disabled(self):
+        jaw = ENV["Servo"]({"pin": "D4", "min_us": 1200, "max_us": 1750,
+                            "rest": 0.0})
+        brow = ENV["Servo"]({"pin": "D5", "min_us": 1200, "max_us": 1750,
+                             "rest": 0.5})
+        still_jaw = jaw.pwm.duty_cycle
+        still_brow = brow.pwm.duty_cycle
+        off = ENV["IdleMotion"]({"idle_motion": {"enabled": False}}, jaw, brow)
+        off.update(1)
+        self.assertEqual((jaw.pwm.duty_cycle, brow.pwm.duty_cycle),
+                         (still_jaw, still_brow))
+        on = ENV["IdleMotion"]({"idle_motion": {"enabled": True,
+                               "jaw_amount": 0.04, "brow_amount": 0.11}}, jaw, brow)
+        on.update(1)
+        self.assertNotEqual(brow.pwm.duty_cycle, still_brow)
+        moved = (jaw.pwm.duty_cycle, brow.pwm.duty_cycle)
+        on.update(1.02)
+        self.assertEqual((jaw.pwm.duty_cycle, brow.pwm.duty_cycle), moved)
+        on.pause()
+        on.update(1.02)
+        self.assertEqual(on.last_frame, 1.02)
 
     def test_button_debounced_press_and_release(self):
         FakeTime.now = 0
