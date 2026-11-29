@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141518">
+  <title>Live Feather Calibration · Sorting Hat Studio</title>
+  <link rel="stylesheet" href="./calibrate.css?v=1">
+  <script src="./calibrate.js?v=1" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./index.html"><span class="monogram">S<span>H</span></span><span>SORTING HAT <strong>STUDIO</strong><small>FEATHER RP2040 · LIVE SERVO CALIBRATION</small></span></a>
+  <a class="back" href="./index.html">← Back to editor</a>
+</header>
+<main class="shell">
+  <div class="page-head">
+    <div><p class="eyebrow">HARDWARE SETUP / 01</p><h1>Feel the angle.<br><em>Capture the pose.</em></h1>
+      <p class="subtitle">Move each servo on your real Sorting Hat with a live slider. Once it looks right, capture the minimum, maximum and resting positions. No guessing at pulse widths.</p></div>
+    <div class="connection-card">
+      <div class="connection-state"><span class="status-dot" id="statusDot"></span><strong id="status">Not connected</strong></div>
+      <p id="statusDetail">Plug in your Feather RP2040 with a USB data cable, then connect from Chrome or Edge.</p>
+      <div class="connection-buttons">
+        <button id="connectBtn" class="button primary">Connect Feather via USB</button>
+        <button id="disconnectBtn" class="button secondary" disabled>Disconnect</button>
+      </div>
+      <p class="tiny">Choose the <b>CircuitPython Data</b> serial port, not the REPL/Console port. The board needs the updated <code>boot.py</code> and <code>code.py</code>.</p>
+    </div>
+  </div>
+  <div class="workspace">
+    <section class="panel calibration-panel">
+      <div class="panel-heading"><span class="eyebrow">01 / SERVO</span><span class="pill" id="modeLabel">WAITING FOR FEATHER</span></div>
+      <div class="servo-tabs" role="group" aria-label="Select servo">
+        <button class="servo-tab active" id="selectJaw" data-servo="jaw" aria-pressed="true"><span>JAW</span><small>D4 · MOUTH</small></button>
+        <button class="servo-tab" id="selectBrow" data-servo="brow" aria-pressed="false"><span>BROWS</span><small>D5 · EXPRESSION</small></button>
+      </div>
+      <div class="position-head"><span class="eyebrow">02 / LIVE POSITION</span><span id="lastApplied" class="feedback">Connect to move a servo</span></div>
+      <div class="pulse-display"><strong id="pulseReadout">1500</strong><span>µs</span></div>
+      <div class="range-wrap"><span>900 µs</span><span>2100 µs</span></div>
+      <input id="pulseSlider" type="range" min="900" max="2100" step="5" value="1500" disabled aria-label="Live servo PWM pulse width">
+      <div class="step-controls">
+        <button class="button step" data-delta="-25" disabled>−25</button>
+        <button class="button step" data-delta="-5" disabled>−5</button>
+        <label class="number-field">Precise pulse <input id="pulseNumber" type="number" min="900" max="2100" step="5" value="1500" disabled> µs</label>
+        <button class="button step" data-delta="5" disabled>+5</button>
+        <button class="button step" data-delta="25" disabled>+25</button>
+      </div>
+      <p class="safety-inline">Start near 1500 µs and move in small steps. Stop if the servo buzzes, strains or reaches a mechanical stop. Moving to 900 or 2100 µs may be unsafe for some linkages.</p>
+      <div class="divider"></div>
+      <div class="panel-heading"><span class="eyebrow">03 / CAPTURE POSITIONS</span><span class="muted">Captured pulses become animation endpoints</span></div>
+      <div class="capture-grid">
+        <div class="capture-row"><div><strong>Minimum angle</strong><span>Animation value 0 · jaw closed / brows lowered</span></div><b id="minCaptured">—</b><button id="captureMin" class="button capture" disabled>Capture min angle</button></div>
+        <div class="capture-row"><div><strong>Maximum angle</strong><span>Animation value 1 · jaw open / brows raised</span></div><b id="maxCaptured">—</b><button id="captureMax" class="button capture" disabled>Capture max angle</button></div>
+        <div class="capture-row"><div><strong>Resting angle</strong><span>Optional · where the servo returns when idle</span></div><b id="restCaptured">—</b><button id="captureRest" class="button capture subtle" disabled>Capture rest</button></div>
+      </div>
+      <p class="hint">The minimum and maximum can be in either physical direction. Reversed wiring or linkages are handled automatically.</p>
+    </section>
+    <aside class="right-stack">
+      <section class="panel">
+        <div class="panel-heading"><span class="eyebrow">04 / SAVE CALIBRATION</span></div>
+        <h2>Make it stick.</h2>
+        <p>These settings control the actual servo angles. Your existing recordings and keyframes won't change.</p>
+        <label class="audio-toggle"><input id="audioEnabled" type="checkbox" checked disabled><span><strong>Enable audio</strong><small>Switch off for silent servo testing</small></span></label>
+        <button id="saveFeatherBtn" class="button primary full" disabled>Save to Feather (CIRCUITPY)</button>
+        <button id="downloadBtn" class="button secondary full" disabled>↓ Download config.json</button>
+        <p class="tiny">“Save to Feather” asks you to choose the <b>CIRCUITPY</b> drive. If your browser doesn't support writing to the drive, download <code>config.json</code> and copy it to CIRCUITPY manually. Saving restarts the controller.</p>
+        <div class="save-state" id="saveMessage" role="status">No changes saved yet.</div>
+      </section>
+      <section class="panel steps-panel">
+        <div class="panel-heading"><span class="eyebrow">FIRST-TIME SETUP</span></div>
+        <ol>
+          <li>From the editor, click <strong>Export Feather</strong>.</li>
+          <li>Copy <code>code.py</code> and <code>boot.py</code> onto the CIRCUITPY drive.</li>
+          <li>Unplug and reconnect USB to enable the data serial port.</li>
+          <li>Connect here, select a servo, and move it with the slider.</li>
+          <li>Capture the min and max angles, then save <code>config.json</code>.</li>
+        </ol>
+        <p class="tiny">Use a separate regulated 5V supply for both servos, with ground shared with the Feather. The editor cannot move hardware without a USB connection.</p>
+        <a href="./feather-rp2040/README.md" class="text-link">View Feather wiring and setup →</a>
+      </section>
+    </aside>
+  </div>
+</main>
+</body>
+</html>
