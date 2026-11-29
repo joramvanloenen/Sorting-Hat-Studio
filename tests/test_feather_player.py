@@ -14,7 +14,7 @@ SOURCE = ROOT / "feather-rp2040" / "code.py"
 TREE = ast.parse(SOURCE.read_text(encoding="utf-8"), filename=str(SOURCE))
 WANTED = {
     "clamp", "ease", "sample_track", "ClipSequencer",
-    "Servo", "TriggerButton", "play_clip",
+    "Servo", "TriggerButton", "play_clip", "CalibrationPort",
 }
 
 
@@ -63,6 +63,8 @@ ENV = {
         Pull=types.SimpleNamespace(UP="up"),
     ),
     "gc": types.SimpleNamespace(collect=lambda: None),
+    "json": __import__("json"),
+    "usb_cdc": types.SimpleNamespace(data=None),
 }
 extract = ast.Module(
     body=[node for node in TREE.body if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in WANTED],
@@ -141,6 +143,67 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(servo.pwm.duty_cycle, int(1750 * 65535 / 20000))
         servo.deinit()
         self.assertTrue(servo.pwm.removed)
+
+    def test_raw_calibration_pwm_and_gain(self):
+        servo = ENV["Servo"]({"pin": "D4", "min_us": 1200, "max_us": 1750,
+                              "rest": 0.0, "gain": 1.5})
+        servo.set(0.5)
+        self.assertEqual(servo.pwm.duty_cycle, int((1200 + 0.75 * 550) * 65535 / 20000))
+        servo.set_pulse_us(1650)
+        self.assertEqual(servo.pwm.duty_cycle, int(1650 * 65535 / 20000))
+        servo.set_pulse_us(3000)
+        self.assertEqual(servo.pwm.duty_cycle, int(2100 * 65535 / 20000))
+
+    def test_live_calibration_usb_protocol_and_disconnect(self):
+        class FakeSerial:
+            connected = True
+            timeout = None
+            def __init__(self):
+                self.input = bytearray()
+                self.output = bytearray()
+            @property
+            def in_waiting(self):
+                return len(self.input)
+            def read(self, n):
+                data = bytes(self.input[:n])
+                del self.input[:n]
+                return data
+            def write(self, data):
+                self.output.extend(data)
+                return len(data)
+
+        serial = FakeSerial()
+        ENV["usb_cdc"].data = serial
+        config = {"jaw": {"pin": "D4", "min_us": 1200, "max_us": 1750},
+                  "brow": {"pin": "D5", "min_us": 1200, "max_us": 1750}}
+        jaw = ENV["Servo"](config["jaw"])
+        brow = ENV["Servo"](config["brow"])
+        port = ENV["CalibrationPort"](config, jaw, brow)
+        serial.input.extend(b"HELLO\\nBEGIN\\nMOVE jaw 1650\\n")
+        self.assertTrue(port.poll())
+        self.assertEqual(jaw.pwm.duty_cycle, int(1650 * 65535 / 20000))
+        output = serial.output.decode()
+        self.assertIn('"type": "hello"', output)
+        self.assertIn('"type": "position"', output)
+        serial.input.extend(b"END\\n")
+        self.assertFalse(port.poll())
+        self.assertEqual(jaw.pwm.duty_cycle, int(1200 * 65535 / 20000))
+        serial.input.extend(b"BEGIN\\nMOVE brow 2100\\n")
+        self.assertTrue(port.poll())
+        serial.connected = False
+        self.assertFalse(port.poll())
+        self.assertEqual(brow.pwm.duty_cycle, int((1200 + .5 * 550) * 65535 / 20000))
+        ENV["usb_cdc"].data = None
+
+    def test_audio_disabled_does_not_attempt_audio_decoder(self):
+        FakeTime.now = 0
+        cfg = {"audio_enabled": False, "audio_offset_ms": 0}
+        jaw = ENV["Servo"]({"pin": "D4", "min_us": 1200, "max_us": 1750})
+        brow = ENV["Servo"]({"pin": "D5", "min_us": 1200, "max_us": 1750})
+        clip = {"id": "test", "duration": 0.06, "audio": "audio/test.mp3",
+                "tracks": {"jaw": [{"t": 0, "v": 0.5}], "brow": []}}
+        self.assertTrue(ENV["play_clip"](clip, jaw, brow,
+                        types.SimpleNamespace(pressed=lambda: False), None, cfg))
 
     def test_button_debounced_press_and_release(self):
         FakeTime.now = 0

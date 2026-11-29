@@ -71,6 +71,7 @@ function archiveEntries(data){
   assert.equal(wav.readWaveHeader(entries['audio/'+id+'.wav']).valid,true);
   assert(!entries['audio/'+id+'.mp3'],'Original MP3 should not pass through');
  }
+ assert(entries['boot.py'],'Calibration USB data port boot.py must be bundled');
  assert(!entries['audio/empty.wav'],'Must skip audio-free placeholder');
  assert(!entries['motion/empty.json'],'Must skip audio-free placeholder motion');
  const project=JSON.parse(Buffer.from(entries['project.json']).toString());

@@ -95,8 +95,9 @@
   button.textContent = 'Preparing Feather…';
   try {
    if (state.dirty) await saveClip();
-   const [firmware, settingsText] = await Promise.all([
+   const [firmware, bootScript, settingsText] = await Promise.all([
     requestText('./feather-rp2040/code.py'),
+    requestText('./feather-rp2040/boot.py'),
     requestText('./feather-rp2040/config.json')
    ]);
    if(!window.HatAudioConvert)throw Error('Audio converter missing. Refresh the browser.');
@@ -109,15 +110,23 @@
    window.HatAudioConvert.assertRate(wavRate);
    const voice=window.getVoiceSettings?.()||{preset:'deep',bass:35};
    // Safe pulse settings from the browser's calibration panel.
+   let captured = null;
+   try {
+    if (typeof localStorage !== 'undefined') {
+     captured = JSON.parse(localStorage.getItem('sorting-hat-feather-calibration-v1') || 'null');
+    }
+   } catch(e) { /* private browsing / invalid prior configuration */ }
    for (const ch of ['jaw', 'brow']) {
-    const setting = state.settings && state.settings[ch];
+    const setting = captured?.[ch] || (state.settings && state.settings[ch]);
     if (!setting) continue;
-    for (const field of ['rest', 'min_us', 'max_us', 'invert']) {
+    for (const field of ['rest', 'min_us', 'max_us', 'invert', 'gain']) {
      if (setting[field] !== undefined) cfg[ch][field] = setting[field];
     }
    }
+   if (typeof captured?.audio_enabled === 'boolean') cfg.audio_enabled = captured.audio_enabled;
    const files = [
     ['code.py', enc.encode(firmware)],
+    ['boot.py', enc.encode(bootScript)],
     ['config.json', enc.encode(JSON.stringify(cfg,null,2))],
    ];
    const manifest = {version:1, platform:'feather-rp2040', voiceCharacter:voice, clips:[]};
@@ -149,7 +158,10 @@
     '6. Each button press plays the next recording in the list.\r\n' +
     '7. After the final recording, the next press returns to the first.\r\n' +
     '8. A press during playback skips immediately to the next.\r\n' +
-    '9. For power-on playback: config.json start_on_boot = true.\r\n\r\n' +
+    '9. For power-on playback: config.json start_on_boot = true.\r\n' +
+    '10. Install boot.py and disconnect/reconnect USB to enable the data serial port.\r\n' +
+    '11. Live calibration: https://joramvanloenen.github.io/Sorting-Hat-Studio/calibrate.html\r\n' +
+    '12. audio_enabled=false in config.json silences audio for testing.\r\n\r\n' +
     'Full instructions: https://github.com/joramvanloenen/Sorting-Hat-Studio/tree/main/feather-rp2040\r\n'
    )]);
    const byteCount = files.reduce((acc, [,bytes])=>acc+bytes.length,0);

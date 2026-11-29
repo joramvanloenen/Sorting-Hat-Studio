@@ -9,6 +9,9 @@ on:
       - 'auto-motion.js'
       - 'app.js'
       - 'index.html'
+      - 'calibrate.html'
+      - 'calibrate.js'
+      - 'calibrate.css'
       - 'tests/audio_converter.test.cjs'
       - 'tests/feather_export.test.cjs'
       - 'voice-character.js'
@@ -47,6 +50,7 @@ jobs:
           node --check voice-tools.js
           node --check audio-tools.js
           node --check feather-export.js
+          node --check calibrate.js
           node --check auto-motion.js
           node --check app.js
       - name: Test signed PCM WAV encoding and normalization

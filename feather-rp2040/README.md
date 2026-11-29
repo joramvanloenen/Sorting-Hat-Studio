@@ -76,3 +76,13 @@ The original Feather RP2040 has **8 MB physical flash**, part of which is occupi
 - **Servos:** Do not connect servo 5 V wires to the Feather 3 V pin; test travel range before attaching the mechanical linkages.
 
 **Validation:** Automated tests cover clip order, wrapping, button interruptions and WAV packaging. Actual audio volume and mechanical travel still need testing on your physical board.
+
+## Live calibration (Feather RP2040)
+
+The online [Calibrate Feather](https://joramvanloenen.github.io/Sorting-Hat-Studio/calibrate.html) page uses the **second USB serial data port**, not the CircuitPython REPL. Copy the new `code.py` and `boot.py` from an **Export Feather** ZIP to the root of `CIRCUITPY`, then unplug/reconnect the board so `boot.py` enables the USB data interface.
+
+Open the calibration page in **Chrome or Edge on desktop**, connect the **CircuitPython Data** serial port, move the live pulse slider in small increments, and press **Capture min angle**, **Capture max angle** and optionally **Capture rest angle** for each servo. Min and max describe animation values 0 and 1, even if the physical rotation is reversed; the page calculates `invert`. The microcontroller does not write flash directly. Use **Save to Feather** (choose the CIRCUITPY drive when supported) or **Download config.json** and copy it manually to CIRCUITPY. Saving restarts the script and the new calibrated values take effect.
+
+Servo commands bypass the animation mapping only during calibration. Closing the port returns both servos to rest. The D9 button and normal playback are temporarily disabled during calibration; press **End calibration** to resume them. With `"audio_enabled": false` audio hardware and playback are skipped, but motion and button sequencing still work.
+
+**Mechanical safety:** Detach the linkages for the first test, start near 1500 µs, move in small steps and stop immediately if a servo buzzes or hits an end stop. The range shown by the page is not a guarantee of safe mechanical travel.
