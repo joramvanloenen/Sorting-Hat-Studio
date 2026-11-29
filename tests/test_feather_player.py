@@ -175,7 +175,7 @@ class MotionTests(unittest.TestCase):
         serial = FakeSerial()
         ENV["usb_cdc"].data = serial
         config = {"jaw": {"pin": "D4", "min_us": 1200, "max_us": 1750},
-                  "brow": {"pin": "D5", "min_us": 1200, "max_us": 1750}}
+                  "brow": {"pin": "D5", "min_us": 1200, "max_us": 1750, "rest": 0.5}}
         jaw = ENV["Servo"](config["jaw"])
         brow = ENV["Servo"](config["brow"])
         port = ENV["CalibrationPort"](config, jaw, brow)
